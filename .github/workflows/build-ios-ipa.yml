@@ -1,0 +1,64 @@
+name: Build SoundWave iOS IPA
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Prepare SoundWave 1024x1024 AppIcon
+        run: |
+          base64 -d icon.jpg.b64 > /tmp/icon.jpg
+          sips -s format png /tmp/icon.jpg --out SoundWave/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode Project
+        run: xcodegen generate
+
+      - name: Build unsigned SoundWave.app
+        run: |
+          xcodebuild \
+            -project SoundWave.xcodeproj \
+            -scheme SoundWave \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package SoundWave.ipa
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/SoundWave.app Payload/SoundWave.app
+          zip -qry SoundWave.ipa Payload
+          ls -lh SoundWave.ipa
+
+      - name: Upload SoundWave.ipa Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SoundWave-iOS-IPA
+          path: SoundWave.ipa
+
+      - name: Publish SoundWave.ipa to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.1.0-ios-${{ github.run_number }}
+          name: SoundWave iOS v1.1.0 (Build ${{ github.run_number }})
+          body: |
+            File compilato **SoundWave.ipa** per iPhone / iPad (iOS 15+).
+            - Installabile gratuitamente tramite AltStore, SideStore, Sideloadly o TrollStore.
+            - Si aggiorna automaticamente in tempo reale ad ogni modifica.
+          files: SoundWave.ipa
