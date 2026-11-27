@@ -2,7 +2,7 @@ import SwiftUI
 import WebKit
 
 struct ContentView: View {
-    private let liveAppUrl = URL(string: "https://cdn.statically.io/gist/vgod01/159099dc90b425bb77a59c15a0661438/raw/c117e31f63467d9202e4498827eb2bf0be5b9396/soundwave_ios.html")!
+    private let liveAppUrl = URL(string: "https://cdn.statically.io/gist/vgod01/159099dc90b425bb77a59c15a0661438/raw/f907cd67cb184006d11a132e18985f6eae7380d3/soundwave_ios.html")!
 
     var body: some View {
         ZStack {
