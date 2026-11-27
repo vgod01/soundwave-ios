@@ -465,7 +465,7 @@
     const PIPED_BASES = ['https://api.piped.private.coffee'];
     let ytPlayer = null, ytReady = false, pendingVideoId = null;
     let isPlaying = false, isVideoMode = false, isShuffle = false, isRepeat = false;
-    let searchFilter = 'music_songs', libFilter = 'all';
+    let searchFilter = 'videos', libFilter = 'all';
     let queue = [], currentIdx = -1, currentArtistName = '', currentArtistTracks = [], currentPlaylistTracks = [];
     let sleepTimerHandle = null;
 
@@ -509,16 +509,18 @@
       return id;
     }
 
-    // YouTube Full-Track Player with origin + auto-fallback for non-embeddable videos (101/150/152)
+    // YouTube Privacy-Enhanced (youtube-nocookie.com) Full-Track Player — instant start from 0:00, no pre-roll tracking ads
     let fallbackAttemptedFor = '';
     window.onYouTubeIframeAPIReady = function() {
       ytPlayer = new YT.Player('yt-player', {
         height: '220', width: '220',
+        host: 'https://www.youtube-nocookie.com',
         playerVars: {
           autoplay: 1,
           playsinline: 1,
           controls: 0,
           rel: 0,
+          iv_load_policy: 3,
           modestbranding: 1,
           enablejsapi: 1,
           origin: window.location.origin,
@@ -527,6 +529,8 @@
         events: {
           onReady: () => {
             ytReady = true;
+            ytPlayer.unMute();
+            ytPlayer.setVolume(100);
             if (pendingVideoId) {
               ytPlayer.loadVideoById({ videoId: pendingVideoId, startSeconds: 0 });
               ytPlayer.playVideo();
@@ -603,10 +607,11 @@
       } catch (_) {}
     }
 
-    async function searchYT(query, filter = 'music_songs') {
+    async function searchYT(query, filter = 'videos') {
       for (const base of PIPED_BASES) {
         try {
-          const res = await fetch(`${base}/search?q=${encodeURIComponent(query)}&filter=${filter}`);
+          const qText = filter === 'videos' && !/audio|lyrics|official|song|musica/i.test(query) ? `${query} official audio` : query;
+          const res = await fetch(`${base}/search?q=${encodeURIComponent(qText)}&filter=${filter}`);
           if (!res.ok) continue;
           const data = await res.json();
           const items = (data.items || []).filter(x => x.url && x.url.includes('v=')).map(x => {
@@ -859,6 +864,8 @@
 
       if (ytReady && ytPlayer && typeof ytPlayer.loadVideoById === 'function') {
         fallbackAttemptedFor = '';
+        ytPlayer.unMute();
+        ytPlayer.setVolume(100);
         ytPlayer.loadVideoById({ videoId: t.id, startSeconds: 0 });
         ytPlayer.playVideo();
       } else {
