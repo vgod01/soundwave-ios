@@ -33,15 +33,15 @@
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
-    /* Zero-interruption YouTube stage */
+    /* Valid on-screen >=200x200 size behind UI so iOS Safari & YouTube NEVER block audio playback */
     #yt-stage.audio-hidden {
-      position: fixed; width: 1px; height: 1px; opacity: 0.001;
-      pointer-events: none; left: -9999px; top: 0;
+      position: fixed; width: 220px; height: 220px; opacity: 0.02;
+      pointer-events: none; right: 0; bottom: 0; z-index: -1;
     }
     #yt-stage.video-visible {
       position: relative; width: 100%; aspect-ratio: 16/9;
       border-radius: 14px; overflow: hidden; opacity: 1;
-      pointer-events: auto; left: 0; background: #000;
+      pointer-events: auto; left: 0; z-index: 10; background: #000;
     }
     #yt-player, #yt-stage iframe { width: 100% !important; height: 100% !important; border: 0; }
 
@@ -509,15 +509,29 @@
       return id;
     }
 
-    // YouTube Full-Track Player
+    // YouTube Full-Track Player with origin + auto-fallback for non-embeddable videos (101/150/152)
+    let fallbackAttemptedFor = '';
     window.onYouTubeIframeAPIReady = function() {
       ytPlayer = new YT.Player('yt-player', {
-        height: '100%', width: '100%',
-        playerVars: { autoplay: 1, playsinline: 1, controls: 0, rel: 0, modestbranding: 1, start: 0 },
+        height: '220', width: '220',
+        playerVars: {
+          autoplay: 1,
+          playsinline: 1,
+          controls: 0,
+          rel: 0,
+          modestbranding: 1,
+          enablejsapi: 1,
+          origin: window.location.origin,
+          start: 0
+        },
         events: {
           onReady: () => {
             ytReady = true;
-            if (pendingVideoId) { ytPlayer.loadVideoById({ videoId: pendingVideoId, startSeconds: 0 }); pendingVideoId = null; }
+            if (pendingVideoId) {
+              ytPlayer.loadVideoById({ videoId: pendingVideoId, startSeconds: 0 });
+              ytPlayer.playVideo();
+              pendingVideoId = null;
+            }
           },
           onStateChange: (e) => {
             if (e.data === YT.PlayerState.PLAYING) { isPlaying = true; updatePlayIcons(); sendTelemetry(); }
@@ -526,6 +540,25 @@
               if (isRepeat && ytPlayer) { ytPlayer.seekTo(0, true); ytPlayer.playVideo(); }
               else playNext();
             }
+          },
+          onError: async (e) => {
+            const cur = queue[currentIdx];
+            if (!cur) return;
+            // Error 101/150/152 = embedding disabled on official Topic audio -> auto-switch to embeddable version!
+            if (fallbackAttemptedFor !== cur.id) {
+              fallbackAttemptedFor = cur.id;
+              showToast('Caricamento sorgente alternativa...');
+              const alts = await searchYT(`${cur.title} ${cur.artist} lyrics`, 'videos');
+              const alt = alts.find(x => x.id !== cur.id);
+              if (alt && ytPlayer) {
+                cur.id = alt.id;
+                ytPlayer.loadVideoById({ videoId: alt.id, startSeconds: 0 });
+                ytPlayer.playVideo();
+                return;
+              }
+            }
+            showToast('Brano non disponibile, passo al successivo');
+            setTimeout(() => playNext(), 1000);
           }
         }
       });
@@ -825,7 +858,9 @@
       document.getElementById('seek-slider').value = 0;
 
       if (ytReady && ytPlayer && typeof ytPlayer.loadVideoById === 'function') {
+        fallbackAttemptedFor = '';
         ytPlayer.loadVideoById({ videoId: t.id, startSeconds: 0 });
+        ytPlayer.playVideo();
       } else {
         pendingVideoId = t.id;
       }
