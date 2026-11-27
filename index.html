@@ -463,6 +463,35 @@
   <script src="https://www.youtube.com/iframe_api"></script>
   <script>
     const PIPED_BASES = ['https://api.piped.private.coffee'];
+    const hasNativeIosEngine = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.soundwaveNative);
+    let nativeDuration = 0, nativeCurrentTime = 0;
+
+    function nativeCmd(payload) {
+      if (hasNativeIosEngine) window.webkit.messageHandlers.soundwaveNative.postMessage(payload);
+    }
+
+    window.onNativePlayerUpdate = function(playing, cur, dur) {
+      isPlaying = !!playing;
+      nativeCurrentTime = cur || 0;
+      nativeDuration = dur || 0;
+      updatePlayIcons();
+      if (nativeDuration > 0) {
+        const pct = Math.min(100, (nativeCurrentTime / nativeDuration) * 100);
+        document.getElementById('m-prog').style.width = pct + '%';
+        document.getElementById('seek-slider').value = pct;
+        document.getElementById('t-cur').innerText = fmtTime(nativeCurrentTime);
+        document.getElementById('t-dur').innerText = fmtTime(nativeDuration);
+      }
+    };
+
+    window.onNativeTrackEnded = function() {
+      if (isRepeat && queue[currentIdx]) {
+        nativeCmd({ action: 'seek', seconds: 0 });
+        nativeCmd({ action: 'resume' });
+      } else {
+        playNext();
+      }
+    };
     let ytPlayer = null, ytReady = false, pendingVideoId = null;
     let isPlaying = false, isVideoMode = false, isShuffle = false, isRepeat = false;
     let searchFilter = 'videos', libFilter = 'all';
@@ -862,7 +891,12 @@
       document.getElementById('t-dur').innerText = fmtTime(t.duration);
       document.getElementById('seek-slider').value = 0;
 
-      if (ytReady && ytPlayer && typeof ytPlayer.loadVideoById === 'function') {
+      if (hasNativeIosEngine && !isVideoMode) {
+        if (ytReady && ytPlayer) { try { ytPlayer.pauseVideo(); } catch (_) {} }
+        nativeCmd({ action: 'play', videoId: t.id, title: t.title, artist: t.artist, cover: t.cover });
+        isPlaying = true;
+        updatePlayIcons();
+      } else if (ytReady && ytPlayer && typeof ytPlayer.loadVideoById === 'function') {
         fallbackAttemptedFor = '';
         ytPlayer.unMute();
         ytPlayer.setVolume(100);
@@ -904,6 +938,10 @@
     }
 
     function togglePlay() {
+      if (hasNativeIosEngine && !isVideoMode) {
+        nativeCmd({ action: isPlaying ? 'pause' : 'resume' });
+        return;
+      }
       if (!ytReady || !ytPlayer) return;
       if (isPlaying) ytPlayer.pauseVideo(); else ytPlayer.playVideo();
     }
@@ -914,10 +952,19 @@
     }
     function playPrev() {
       if (!queue.length) return;
+      if (hasNativeIosEngine && !isVideoMode) {
+        if (nativeCurrentTime > 3) { nativeCmd({ action: 'seek', seconds: 0 }); return; }
+        playTrackAt((currentIdx - 1 + queue.length) % queue.length);
+        return;
+      }
       if (ytReady && ytPlayer && (ytPlayer.getCurrentTime() || 0) > 3) { ytPlayer.seekTo(0, true); return; }
       playTrackAt((currentIdx - 1 + queue.length) % queue.length);
     }
     function onSeekInput(v) {
+      if (hasNativeIosEngine && !isVideoMode) {
+        if (nativeDuration > 0) nativeCmd({ action: 'seek', seconds: (v / 100) * nativeDuration });
+        return;
+      }
       if (ytReady && ytPlayer) { const d = ytPlayer.getDuration() || 0; if (d > 0) ytPlayer.seekTo((v / 100) * d, true); }
     }
     function toggleShuffle() { isShuffle = !isShuffle; document.getElementById('btn-shuf').className = isShuffle ? 'text-[#55D6BE] text-lg' : 'text-gray-400 text-lg'; }
