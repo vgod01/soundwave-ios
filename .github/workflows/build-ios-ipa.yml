@@ -17,7 +17,7 @@ jobs:
 
       - name: Prepare SoundWave 1024x1024 AppIcon
         run: |
-          base64 -d icon.jpg.b64 > /tmp/icon.jpg
+          python3 -c "import base64; open('/tmp/icon.jpg','wb').write(base64.b64decode(open('icon.jpg.b64').read()))"
           sips -s format png /tmp/icon.jpg --out SoundWave/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png
 
       - name: Install XcodeGen
