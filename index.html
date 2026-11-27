@@ -1,0 +1,1101 @@
+<!DOCTYPE html>
+<html lang="it" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>SoundWave</title>
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="SoundWave">
+  <meta name="theme-color" content="#090B10">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+  <style>
+    * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; user-select: none; }
+    input { user-select: text; }
+    body {
+      background: #090B10;
+      color: #FFFFFF;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: calc(144px + env(safe-area-inset-bottom));
+      margin: 0;
+      overflow-x: hidden;
+    }
+    .freq-grad { background: linear-gradient(135deg, #8B7CFF 0%, #70A9DF 50%, #55D6BE 100%); }
+    .freq-text { background: linear-gradient(135deg, #8B7CFF 0%, #70A9DF 50%, #55D6BE 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .surface { background: #141822; border: 1px solid rgba(139,124,255,0.12); }
+    .surface-elev { background: #1B2130; }
+    .chip-active { background: linear-gradient(135deg, #8B7CFF, #55D6BE); color: #090B10; font-weight: 800; }
+    .chip-idle { background: #181E2B; color: #E5E7EB; }
+    .nav-active { color: #FFFFFF; }
+    .nav-idle { color: #71717A; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Zero-interruption YouTube stage */
+    #yt-stage.audio-hidden {
+      position: fixed; width: 1px; height: 1px; opacity: 0.001;
+      pointer-events: none; left: -9999px; top: 0;
+    }
+    #yt-stage.video-visible {
+      position: relative; width: 100%; aspect-ratio: 16/9;
+      border-radius: 14px; overflow: hidden; opacity: 1;
+      pointer-events: auto; left: 0; background: #000;
+    }
+    #yt-player, #yt-stage iframe { width: 100% !important; height: 100% !important; border: 0; }
+
+    /* Custom sleek range slider */
+    input[type=range] { -webkit-appearance: none; background: #262E42; height: 4px; border-radius: 99px; }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 13px; height: 13px; border-radius: 50%;
+      background: #FFFFFF; box-shadow: 0 0 8px rgba(139,124,255,0.8); cursor: pointer;
+    }
+  </style>
+</head>
+<body class="min-h-screen max-w-xl mx-auto">
+
+  <!-- ==================== HOME VIEW ==================== -->
+  <div id="view-home" class="px-4 pt-3 space-y-6" style="background: linear-gradient(180deg, rgba(139,124,255,0.16) 0%, #090B10 260px);">
+    <!-- Header -->
+    <header class="flex items-center justify-between pt-1">
+      <div class="flex items-center gap-3">
+        <button onclick="openSheet('sheet-profile')" class="w-9 h-9 rounded-full bg-[#1D2333] flex items-center justify-center text-white text-sm active:scale-95 transition">
+          <i class="fa-solid fa-user"></i>
+        </button>
+        <h1 id="greeting" class="text-[22px] font-black tracking-tight">Buongiorno</h1>
+      </div>
+      <div class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#141822] border border-[#232A3E]">
+        <span class="w-2 h-2 rounded-full freq-grad"></span>
+        <span class="text-[11px] font-extrabold tracking-wide">SoundWave</span>
+      </div>
+    </header>
+
+    <!-- Filter Chips (Tutto / Musica / Podcast) -->
+    <div class="flex gap-2 overflow-x-auto no-scrollbar">
+      <button onclick="setHomeFilter('Tutto', this)" class="home-chip chip-active px-4 py-1.5 rounded-full text-xs transition">Tutto</button>
+      <button onclick="setHomeFilter('Musica', this)" class="home-chip chip-idle px-4 py-1.5 rounded-full text-xs transition">Musica</button>
+      <button onclick="setHomeFilter('Podcast', this)" class="home-chip chip-idle px-4 py-1.5 rounded-full text-xs transition">Podcast</button>
+    </div>
+
+    <!-- 2-Column Spotify Shortcuts Grid -->
+    <div id="shortcuts-grid" class="grid grid-cols-2 gap-2"></div>
+
+    <!-- Shelf: Ascoltati di recente -->
+    <section id="sec-recent" class="hidden">
+      <h2 class="text-lg font-black mb-3">Ascoltati di recente</h2>
+      <div id="shelf-recent" class="flex gap-3.5 overflow-x-auto no-scrollbar pb-1"></div>
+    </section>
+
+    <!-- Shelf: I tuoi Daily Mix (copertine automatiche stile Spotify) -->
+    <section>
+      <h2 class="text-lg font-black mb-3">Creato per te</h2>
+      <div id="shelf-dailymix" class="flex gap-3.5 overflow-x-auto no-scrollbar pb-1"></div>
+    </section>
+
+    <!-- Discrete A-Ads Banner -->
+    <div class="p-2.5 rounded-xl surface overflow-hidden">
+      <div class="flex items-center justify-between mb-1">
+        <span class="text-[9px] uppercase tracking-wider text-gray-400 font-bold flex items-center gap-1.5">
+          <span class="w-1.5 h-1.5 rounded-full bg-[#55D6BE]"></span> Sponsorizzato
+        </span>
+      </div>
+      <iframe data-aa='2463157' src='https://acceptable.a-ads.com/2463157/?size=Adaptive' style='border:0; padding:0; width:100%; height:60px; overflow:hidden; display:block; margin:auto; background:transparent;'></iframe>
+    </div>
+
+    <!-- Shelf: Tendenze Italia (stesso stile orizzontale di Ascoltati di recente) -->
+    <section>
+      <h2 class="text-lg font-black mb-3">Tendenze Italia</h2>
+      <div id="shelf-trending" class="flex gap-3.5 overflow-x-auto no-scrollbar pb-1">
+        <div class="text-xs text-gray-400 py-6"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Caricamento...</div>
+      </div>
+    </section>
+
+    <!-- Shelf: Scelti per te -->
+    <section>
+      <h2 class="text-lg font-black mb-3">Scelti per te</h2>
+      <div id="shelf-picks" class="flex gap-3.5 overflow-x-auto no-scrollbar pb-1">
+        <div class="text-xs text-gray-400 py-6"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Caricamento...</div>
+      </div>
+    </section>
+
+    <!-- Shelf: Nuove uscite -->
+    <section>
+      <h2 class="text-lg font-black mb-3">Nuove uscite</h2>
+      <div id="shelf-new" class="flex gap-3.5 overflow-x-auto no-scrollbar pb-1"></div>
+    </section>
+  </div>
+
+  <!-- ==================== SEARCH VIEW ==================== -->
+  <div id="view-search" class="px-4 pt-4 space-y-4 hidden">
+    <h1 class="text-2xl font-black">Cerca</h1>
+    <div class="relative">
+      <input id="q" type="search" autocomplete="off" placeholder="Cosa vuoi ascoltare?"
+        class="w-full py-3.5 pl-11 pr-10 rounded-xl bg-white text-black font-semibold text-sm placeholder-gray-500 focus:outline-none">
+      <i class="fa-solid fa-magnifying-glass absolute left-4 top-4 text-gray-600 text-sm"></i>
+      <button id="btn-clear-q" onclick="clearSearch()" class="hidden absolute right-3 top-3 w-7 h-7 rounded-full text-gray-600 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+
+    <!-- Live Autocomplete Suggestions -->
+    <div id="search-suggestions" class="hidden space-y-1"></div>
+
+    <!-- Search Filter Chips -->
+    <div id="search-filters" class="hidden flex gap-2 overflow-x-auto no-scrollbar">
+      <button onclick="setSearchFilter('music_songs', this)" class="sf-chip chip-active px-3.5 py-1.5 rounded-full text-xs">Brani</button>
+      <button onclick="setSearchFilter('music_videos', this)" class="sf-chip chip-idle px-3.5 py-1.5 rounded-full text-xs">Video</button>
+      <button onclick="setSearchFilter('all', this)" class="sf-chip chip-idle px-3.5 py-1.5 rounded-full text-xs">Tutto</button>
+    </div>
+
+    <!-- Recent Searches -->
+    <div id="recent-searches-box" class="hidden">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-xs font-bold text-gray-400 uppercase">Ricerche recenti</span>
+        <button onclick="clearRecentSearches()" class="text-[11px] text-[#70A9DF] font-semibold">Cancella</button>
+      </div>
+      <div id="recent-searches-list" class="space-y-1"></div>
+    </div>
+
+    <!-- Browse Genres Grid (Android Parity) -->
+    <div id="search-genres">
+      <h2 class="text-base font-black mb-3">Sfoglia tutto</h2>
+      <div class="grid grid-cols-2 gap-3">
+        <div onclick="quickSearch('Top Hits Italia')" class="p-3.5 h-24 rounded-xl font-black text-sm relative overflow-hidden cursor-pointer" style="background:linear-gradient(135deg,#8B7CFF,#5B46F6)">Pop Italia<div class="absolute -right-2 -bottom-2 w-14 h-14 rounded-lg bg-black/25 rotate-[22deg] flex items-center justify-center"><i class="fa-solid fa-music text-xl opacity-80"></i></div></div>
+        <div onclick="quickSearch('Rap Italiano 2026')" class="p-3.5 h-24 rounded-xl font-black text-sm relative overflow-hidden cursor-pointer" style="background:linear-gradient(135deg,#70A9DF,#2F63A8)">Rap &amp; Trap<div class="absolute -right-2 -bottom-2 w-14 h-14 rounded-lg bg-black/25 rotate-[22deg] flex items-center justify-center"><i class="fa-solid fa-microphone text-xl opacity-80"></i></div></div>
+        <div onclick="quickSearch('Rock Classics')" class="p-3.5 h-24 rounded-xl font-black text-sm relative overflow-hidden cursor-pointer" style="background:linear-gradient(135deg,#E11D48,#881337)">Rock<div class="absolute -right-2 -bottom-2 w-14 h-14 rounded-lg bg-black/25 rotate-[22deg] flex items-center justify-center"><i class="fa-solid fa-guitar text-xl opacity-80"></i></div></div>
+        <div onclick="quickSearch('Chill Lo-Fi Beats')" class="p-3.5 h-24 rounded-xl font-black text-sm relative overflow-hidden cursor-pointer" style="background:linear-gradient(135deg,#55D6BE,#177E6C)">Chill &amp; Focus<div class="absolute -right-2 -bottom-2 w-14 h-14 rounded-lg bg-black/25 rotate-[22deg] flex items-center justify-center"><i class="fa-solid fa-headphones text-xl opacity-80"></i></div></div>
+        <div onclick="quickSearch('Dance Electronic Hits')" class="p-3.5 h-24 rounded-xl font-black text-sm relative overflow-hidden cursor-pointer" style="background:linear-gradient(135deg,#F59E0B,#B45309)">Elettronica<div class="absolute -right-2 -bottom-2 w-14 h-14 rounded-lg bg-black/25 rotate-[22deg] flex items-center justify-center"><i class="fa-solid fa-bolt text-xl opacity-80"></i></div></div>
+        <div onclick="quickSearch('Indie Italia')" class="p-3.5 h-24 rounded-xl font-black text-sm relative overflow-hidden cursor-pointer" style="background:linear-gradient(135deg,#EC4899,#9D174D)">Indie Italia<div class="absolute -right-2 -bottom-2 w-14 h-14 rounded-lg bg-black/25 rotate-[22deg] flex items-center justify-center"><i class="fa-solid fa-compact-disc text-xl opacity-80"></i></div></div>
+        <div onclick="quickSearch('Workout Gym Motivation')" class="p-3.5 h-24 rounded-xl font-black text-sm relative overflow-hidden cursor-pointer" style="background:linear-gradient(135deg,#10B981,#065F46)">Allenamento<div class="absolute -right-2 -bottom-2 w-14 h-14 rounded-lg bg-black/25 rotate-[22deg] flex items-center justify-center"><i class="fa-solid fa-dumbbell text-xl opacity-80"></i></div></div>
+        <div onclick="quickSearch('Podcast Italia')" class="p-3.5 h-24 rounded-xl font-black text-sm relative overflow-hidden cursor-pointer" style="background:linear-gradient(135deg,#6366F1,#312E81)">Podcast<div class="absolute -right-2 -bottom-2 w-14 h-14 rounded-lg bg-black/25 rotate-[22deg] flex items-center justify-center"><i class="fa-solid fa-podcast text-xl opacity-80"></i></div></div>
+      </div>
+    </div>
+
+    <!-- Search Results -->
+    <div id="search-results" class="space-y-2 hidden"></div>
+  </div>
+
+  <!-- ==================== LIBRARY VIEW ==================== -->
+  <div id="view-library" class="px-4 pt-4 space-y-4 hidden">
+    <div class="flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <button onclick="openSheet('sheet-profile')" class="w-9 h-9 rounded-full bg-[#1D2333] flex items-center justify-center text-white text-sm">
+          <i class="fa-solid fa-user"></i>
+        </button>
+        <h1 class="text-2xl font-black">La tua libreria</h1>
+      </div>
+      <button onclick="openSheet('sheet-create')" class="w-9 h-9 rounded-full surface flex items-center justify-center text-white">
+        <i class="fa-solid fa-plus"></i>
+      </button>
+    </div>
+
+    <div class="flex gap-2">
+      <button onclick="setLibFilter('all', this)" class="lib-chip chip-active px-3.5 py-1.5 rounded-full text-xs">Tutto</button>
+      <button onclick="setLibFilter('playlists', this)" class="lib-chip chip-idle px-3.5 py-1.5 rounded-full text-xs">Playlist</button>
+      <button onclick="setLibFilter('artists', this)" class="lib-chip chip-idle px-3.5 py-1.5 rounded-full text-xs">Artisti</button>
+    </div>
+
+    <div id="library-content" class="space-y-3"></div>
+  </div>
+
+  <!-- ==================== ARTIST VIEW (Full Hero Header) ==================== -->
+  <div id="view-artist" class="hidden pb-8">
+    <div class="relative h-64 w-full overflow-hidden">
+      <img id="art-hero" src="" class="w-full h-full object-cover">
+      <div class="absolute inset-0 bg-gradient-to-t from-[#090B10] via-[#090B10]/50 to-transparent"></div>
+      <button onclick="closeOverlayView('view-artist')" class="absolute top-4 left-4 w-9 h-9 rounded-full bg-black/60 flex items-center justify-center text-white">
+        <i class="fa-solid fa-arrow-left"></i>
+      </button>
+      <div class="absolute bottom-4 left-4 right-4">
+        <div class="flex items-center gap-1.5 text-[11px] font-bold text-[#70A9DF] mb-1">
+          <i class="fa-solid fa-circle-check"></i> Artista verificato
+        </div>
+        <h1 id="art-name" class="text-3xl font-black tracking-tight truncate">Artista</h1>
+      </div>
+    </div>
+    <div class="px-4 pt-3 flex items-center justify-between mb-4">
+      <button id="btn-follow-artist" onclick="toggleFollowCurrentArtist()" class="px-5 py-2 rounded-full border border-gray-500 text-xs font-bold">Segui</button>
+      <button onclick="playArtistTop()" class="w-12 h-12 rounded-full freq-grad flex items-center justify-center text-black text-lg shadow-xl">
+        <i class="fa-solid fa-play ml-0.5"></i>
+      </button>
+    </div>
+    <div class="px-4">
+      <h2 class="text-base font-black mb-3">Brani popolari</h2>
+      <div id="artist-tracks" class="space-y-2"></div>
+    </div>
+  </div>
+
+  <!-- ==================== PLAYLIST DETAIL VIEW ==================== -->
+  <div id="view-playlist" class="hidden pb-8 px-4 pt-4">
+    <button onclick="closeOverlayView('view-playlist')" class="w-9 h-9 rounded-full surface flex items-center justify-center text-white mb-4">
+      <i class="fa-solid fa-arrow-left"></i>
+    </button>
+    <div class="flex items-center gap-4 mb-5">
+      <div id="pl-cover" class="w-28 h-28 rounded-2xl freq-grad flex items-center justify-center text-4xl text-white shadow-2xl flex-shrink-0">
+        <i class="fa-solid fa-heart"></i>
+      </div>
+      <div class="truncate">
+        <h1 id="pl-title" class="text-2xl font-black truncate">Playlist</h1>
+        <p id="pl-sub" class="text-xs text-gray-400 mt-1">0 brani</p>
+        <button onclick="playCurrentPlaylist()" class="mt-3 px-5 py-2 rounded-full freq-grad text-xs font-black text-black">
+          <i class="fa-solid fa-play mr-1.5"></i> Riproduci
+        </button>
+      </div>
+    </div>
+    <div id="pl-tracks" class="space-y-2"></div>
+  </div>
+
+  <!-- PERSISTENT YOUTUBE PLAYER STAGE -->
+  <div id="yt-stage" class="audio-hidden"><div id="yt-player"></div></div>
+
+  <!-- ==================== MINI PLAYER ==================== -->
+  <div id="mini-player" onclick="openFullPlayer()" class="fixed left-2 right-2 max-w-xl mx-auto surface rounded-xl p-2 shadow-2xl z-30 hidden cursor-pointer" style="bottom: calc(64px + env(safe-area-inset-bottom));">
+    <div class="flex items-center justify-between gap-2.5">
+      <div class="flex items-center gap-2.5 overflow-hidden flex-1">
+        <img id="m-cover" src="" class="w-11 h-11 rounded-lg object-cover bg-[#090B10]">
+        <div class="truncate">
+          <div id="m-title" class="text-xs font-bold text-white truncate">Nessun brano</div>
+          <div id="m-artist" class="text-[11px] text-gray-400 truncate">SoundWave</div>
+        </div>
+      </div>
+      <div class="flex items-center gap-1" onclick="event.stopPropagation()">
+        <button onclick="toggleLikeCurrent()" id="m-like" class="w-9 h-9 rounded-full flex items-center justify-center text-gray-400"><i class="fa-regular fa-heart"></i></button>
+        <button onclick="togglePlay()" class="w-9 h-9 rounded-full flex items-center justify-center text-white text-base">
+          <i id="m-icon" class="fa-solid fa-play"></i>
+        </button>
+      </div>
+    </div>
+    <div class="w-full h-[2px] bg-[#232B40] rounded-full overflow-hidden mt-2">
+      <div id="m-prog" class="h-full freq-grad w-0"></div>
+    </div>
+  </div>
+
+  <!-- ==================== 4-TAB BOTTOM NAVIGATION (Exact Android Parity) ==================== -->
+  <nav class="fixed bottom-0 left-0 right-0 bg-[#090B10]/95 backdrop-blur-xl border-t border-[#1A2030] z-30" style="padding-bottom: env(safe-area-inset-bottom);">
+    <div class="max-w-xl mx-auto flex justify-around py-2">
+      <button onclick="showTab('home')" id="nav-home" class="flex flex-col items-center gap-1 nav-active text-[10px] font-bold">
+        <i class="fa-solid fa-house text-lg"></i><span>Home</span>
+      </button>
+      <button onclick="showTab('search')" id="nav-search" class="flex flex-col items-center gap-1 nav-idle text-[10px] font-bold">
+        <i class="fa-solid fa-magnifying-glass text-lg"></i><span>Cerca</span>
+      </button>
+      <button onclick="showTab('library')" id="nav-library" class="flex flex-col items-center gap-1 nav-idle text-[10px] font-bold">
+        <i class="fa-solid fa-lines-leaning text-lg"></i><span>La tua libreria</span>
+      </button>
+      <button onclick="openSheet('sheet-create')" id="nav-create" class="flex flex-col items-center gap-1 nav-idle text-[10px] font-bold">
+        <i class="fa-solid fa-plus text-lg"></i><span>Crea</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ==================== FULL SCREEN PLAYER ==================== -->
+  <div id="full-player" class="fixed inset-0 z-50 hidden flex-col px-6 overflow-y-auto" style="padding-top: calc(14px + env(safe-area-inset-top)); padding-bottom: calc(32px + env(safe-area-inset-bottom)); background: linear-gradient(180deg, #1E1938 0%, #090B10 55%);">
+    <!-- Top bar -->
+    <div class="flex items-center justify-between mb-5">
+      <button onclick="closeFullPlayer()" class="w-9 h-9 rounded-full flex items-center justify-center text-white text-lg">
+        <i class="fa-solid fa-chevron-down"></i>
+      </button>
+      <div class="text-center">
+        <div class="text-[10px] uppercase tracking-widest text-gray-400">In riproduzione da</div>
+        <div id="f-source" class="text-xs font-extrabold">SoundWave</div>
+      </div>
+      <button onclick="openSheet('sheet-track-options')" class="w-9 h-9 rounded-full flex items-center justify-center text-white text-lg">
+        <i class="fa-solid fa-ellipsis"></i>
+      </button>
+    </div>
+
+    <!-- Cover / Seamless Video Slot with top-right Audio/Video toggle -->
+    <div class="w-full max-w-sm mx-auto mb-6 relative">
+      <button onclick="toggleVideoMode()" id="btn-video-toggle" class="absolute top-3 right-3 z-20 px-3 py-1.5 rounded-full bg-black/70 backdrop-blur-md border border-white/15 text-[11px] font-bold text-white flex items-center gap-1.5 shadow-lg">
+        <i id="video-toggle-icon" class="fa-solid fa-video text-[#8B7CFF]"></i>
+        <span id="video-toggle-label">Video</span>
+      </button>
+      <div id="video-slot" class="hidden w-full"></div>
+      <img id="f-cover" src="" class="w-full aspect-square rounded-2xl object-cover shadow-2xl bg-[#141822]">
+    </div>
+
+    <!-- Track Title & Clickable Artist -->
+    <div class="flex items-center justify-between gap-3 mb-4">
+      <div class="truncate">
+        <div id="f-title" class="text-xl font-black text-white truncate">Titolo</div>
+        <button onclick="openCurrentArtist()" id="f-artist" class="text-sm text-gray-300 hover:underline truncate text-left">Artista</button>
+      </div>
+      <button onclick="toggleLikeCurrent()" id="f-like" class="w-10 h-10 rounded-full flex items-center justify-center text-xl text-gray-400">
+        <i class="fa-regular fa-heart"></i>
+      </button>
+    </div>
+
+    <!-- Seek Bar -->
+    <div class="mb-5">
+      <input id="seek-slider" type="range" min="0" max="100" value="0" oninput="onSeekInput(this.value)" class="w-full">
+      <div class="flex justify-between text-[11px] text-gray-400 mt-1.5 font-mono">
+        <span id="t-cur">0:00</span>
+        <span id="t-dur">0:00</span>
+      </div>
+    </div>
+
+    <!-- Clean 5-Button Spotify Controls -->
+    <div class="flex items-center justify-between max-w-xs mx-auto w-full mb-6">
+      <button onclick="toggleShuffle()" id="btn-shuf" class="text-gray-400 text-lg"><i class="fa-solid fa-shuffle"></i></button>
+      <button onclick="playPrev()" class="text-white text-2xl"><i class="fa-solid fa-backward-step"></i></button>
+      <button onclick="togglePlay()" class="w-16 h-16 rounded-full bg-white text-black flex items-center justify-center text-2xl shadow-xl active:scale-95 transition">
+        <i id="f-icon" class="fa-solid fa-play ml-0.5"></i>
+      </button>
+      <button onclick="playNext()" class="text-white text-2xl"><i class="fa-solid fa-forward-step"></i></button>
+      <button onclick="toggleRepeat()" id="btn-rep" class="text-gray-400 text-lg"><i class="fa-solid fa-repeat"></i></button>
+    </div>
+
+    <!-- Bottom Action Row (Device, Sleep Timer, Share, Queue) -->
+    <div class="flex items-center justify-between max-w-sm mx-auto w-full text-gray-300 mb-6 px-2">
+      <button onclick="openSheet('sheet-device')" class="flex items-center gap-1.5 text-xs font-semibold text-[#55D6BE]">
+        <i class="fa-solid fa-mobile-screen"></i> <span id="device-label">Questo iPhone</span>
+      </button>
+      <div class="flex items-center gap-5 text-base">
+        <button onclick="openSheet('sheet-sleep')" title="Timer spegnimento"><i id="sleep-ico" class="fa-regular fa-clock"></i></button>
+        <button onclick="shareCurrentTrack()" title="Condividi brano"><i class="fa-solid fa-arrow-up-from-bracket"></i></button>
+        <button onclick="openQueueSheet()" title="Coda"><i class="fa-solid fa-list-ol"></i></button>
+      </div>
+    </div>
+
+    <!-- Synced Lyrics Card -->
+    <div class="rounded-2xl p-4 mb-4" style="background: linear-gradient(135deg, rgba(139,124,255,0.22), rgba(85,214,190,0.12)); border: 1px solid rgba(139,124,255,0.25);">
+      <div class="text-xs font-extrabold uppercase tracking-wider text-white mb-2 flex items-center justify-between">
+        <span>Testo</span>
+        <i class="fa-solid fa-music text-[#55D6BE]"></i>
+      </div>
+      <div id="lyrics-text" class="text-sm text-white/90 font-semibold whitespace-pre-line leading-relaxed max-h-60 overflow-y-auto">Caricamento testo...</div>
+    </div>
+  </div>
+
+  <!-- ==================== BOTTOM SHEETS ==================== -->
+  <!-- Profile Sheet -->
+  <div id="sheet-profile" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-end justify-center z-50" onclick="closeSheets()">
+    <div class="surface w-full max-w-xl rounded-t-3xl p-5 pb-8 space-y-2" onclick="event.stopPropagation()">
+      <div class="w-10 h-1 bg-white/20 rounded-full mx-auto mb-3"></div>
+      <button onclick="shareApp(); closeSheets()" class="w-full flex items-center gap-3.5 p-3 rounded-xl hover:bg-white/5 text-left">
+        <i class="fa-solid fa-share-nodes text-[#55D6BE] text-lg w-6"></i>
+        <div><div class="text-sm font-bold">Condividi SoundWave</div><div class="text-[11px] text-gray-400">Invia l'app agli amici su iOS e Android</div></div>
+      </button>
+      <button onclick="openSheet('sheet-sleep')" class="w-full flex items-center gap-3.5 p-3 rounded-xl hover:bg-white/5 text-left">
+        <i class="fa-solid fa-sliders text-white text-lg w-6"></i>
+        <div><div class="text-sm font-bold">Suono e Timer</div><div class="text-[11px] text-gray-400">Timer spegnimento e qualità streaming</div></div>
+      </button>
+      <button onclick="openSheet('sheet-install')" class="w-full flex items-center gap-3.5 p-3 rounded-xl hover:bg-white/5 text-left">
+        <i class="fa-solid fa-mobile-screen-button text-[#8B7CFF] text-lg w-6"></i>
+        <div><div class="text-sm font-bold">Installa su schermata Home</div><div class="text-[11px] text-gray-400">Usa SoundWave a schermo intero su iPhone</div></div>
+      </button>
+      <div class="flex items-center gap-3.5 p-3 rounded-xl opacity-80">
+        <i class="fa-solid fa-circle-check text-[#55D6BE] text-lg w-6"></i>
+        <div><div class="text-sm font-bold">SoundWave 1.1.0</div><div class="text-[11px] text-gray-400">Aggiornato in tempo reale</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Create Playlist Sheet -->
+  <div id="sheet-create" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-end justify-center z-50" onclick="closeSheets()">
+    <div class="surface w-full max-w-xl rounded-t-3xl p-5 pb-8 space-y-4" onclick="event.stopPropagation()">
+      <div class="w-10 h-1 bg-white/20 rounded-full mx-auto"></div>
+      <h3 class="text-base font-black">Crea nuova playlist</h3>
+      <input id="new-pl-name" type="text" placeholder="Nome della playlist..." class="w-full py-3 px-4 rounded-xl bg-[#090B10] border border-[#2A334A] text-sm text-white focus:outline-none focus:border-[#8B7CFF]">
+      <button onclick="createPlaylist()" class="w-full py-3 rounded-full freq-grad text-sm font-black text-black">Crea Playlist</button>
+    </div>
+  </div>
+
+  <!-- Queue Sheet -->
+  <div id="sheet-queue" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-end justify-center z-50" onclick="closeSheets()">
+    <div class="surface w-full max-w-xl rounded-t-3xl p-5 pb-8 max-h-[75vh] flex flex-col" onclick="event.stopPropagation()">
+      <div class="w-10 h-1 bg-white/20 rounded-full mx-auto mb-3"></div>
+      <h3 class="text-base font-black mb-3">Coda di riproduzione</h3>
+      <div id="queue-list" class="space-y-2 overflow-y-auto flex-1"></div>
+    </div>
+  </div>
+
+  <!-- Sleep Timer Sheet -->
+  <div id="sheet-sleep" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-end justify-center z-50" onclick="closeSheets()">
+    <div class="surface w-full max-w-xl rounded-t-3xl p-5 pb-8 space-y-2" onclick="event.stopPropagation()">
+      <div class="w-10 h-1 bg-white/20 rounded-full mx-auto mb-2"></div>
+      <h3 class="text-base font-black mb-2">Timer di spegnimento</h3>
+      <button onclick="setSleepTimer(15)" class="w-full p-3 rounded-xl hover:bg-white/5 text-left text-sm font-semibold">15 minuti</button>
+      <button onclick="setSleepTimer(30)" class="w-full p-3 rounded-xl hover:bg-white/5 text-left text-sm font-semibold">30 minuti</button>
+      <button onclick="setSleepTimer(60)" class="w-full p-3 rounded-xl hover:bg-white/5 text-left text-sm font-semibold">1 ora</button>
+      <button onclick="setSleepTimer(0)" class="w-full p-3 rounded-xl hover:bg-white/5 text-left text-sm font-semibold text-red-400">Disattiva timer</button>
+    </div>
+  </div>
+
+  <!-- Track Options Sheet (Add to playlist / Go to Artist) -->
+  <div id="sheet-track-options" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-end justify-center z-50" onclick="closeSheets()">
+    <div class="surface w-full max-w-xl rounded-t-3xl p-5 pb-8 space-y-2" onclick="event.stopPropagation()">
+      <div class="w-10 h-1 bg-white/20 rounded-full mx-auto mb-2"></div>
+      <button onclick="closeSheets(); openCurrentArtist()" class="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-white/5 text-left text-sm font-bold"><i class="fa-solid fa-user text-[#8B7CFF] w-5"></i> Vai all'artista</button>
+      <button onclick="closeSheets(); shareCurrentTrack()" class="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-white/5 text-left text-sm font-bold"><i class="fa-solid fa-share text-[#55D6BE] w-5"></i> Condividi brano</button>
+      <div id="add-to-pl-list" class="pt-2 border-t border-white/10 space-y-1"></div>
+    </div>
+  </div>
+
+  <!-- Device Listening Sheet -->
+  <div id="sheet-device" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-end justify-center z-50" onclick="closeSheets()">
+    <div class="surface w-full max-w-xl rounded-t-3xl p-5 pb-8 space-y-3" onclick="event.stopPropagation()">
+      <div class="w-10 h-1 bg-white/20 rounded-full mx-auto"></div>
+      <h3 class="text-base font-black">Connetti a un dispositivo</h3>
+      <div class="p-3.5 rounded-xl bg-[#1D2436] border border-[#55D6BE]/40 flex items-center gap-3">
+        <i class="fa-solid fa-mobile-screen text-[#55D6BE] text-xl"></i>
+        <div><div class="text-sm font-bold text-[#55D6BE]">Questo dispositivo</div><div class="text-[11px] text-gray-400">AirPlay / Bluetooth gestiti da iOS Control Center</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Install Guide Sheet -->
+  <div id="sheet-install" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-end justify-center z-50" onclick="closeSheets()">
+    <div class="surface w-full max-w-xl rounded-t-3xl p-5 pb-8 space-y-3" onclick="event.stopPropagation()">
+      <div class="w-10 h-1 bg-white/20 rounded-full mx-auto"></div>
+      <h3 class="text-base font-black">Installa SoundWave su iPhone</h3>
+      <ol class="text-xs text-gray-300 space-y-2 list-decimal pl-4">
+        <li>Apri <strong>vgod01.github.io/soundwave-ios</strong> su Safari.</li>
+        <li>Tocca <strong>Condividi</strong> in basso (<i class="fa-solid fa-arrow-up-from-bracket"></i>).</li>
+        <li>Tocca <strong>Aggiungi alla schermata Home</strong>.</li>
+      </ol>
+      <button onclick="closeSheets()" class="w-full py-2.5 rounded-full freq-grad text-xs font-black text-black">Ho capito</button>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed top-14 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-white text-black text-xs font-bold shadow-2xl z-50 hidden"></div>
+
+  <script src="https://www.youtube.com/iframe_api"></script>
+  <script>
+    const PIPED_BASES = ['https://api.piped.private.coffee'];
+    let ytPlayer = null, ytReady = false, pendingVideoId = null;
+    let isPlaying = false, isVideoMode = false, isShuffle = false, isRepeat = false;
+    let searchFilter = 'music_songs', libFilter = 'all';
+    let queue = [], currentIdx = -1, currentArtistName = '', currentArtistTracks = [], currentPlaylistTracks = [];
+    let sleepTimerHandle = null;
+
+    let liked = JSON.parse(localStorage.getItem('sw_liked_v2') || '[]');
+    let recent = JSON.parse(localStorage.getItem('sw_recent_v2') || '[]');
+    let followedArtists = JSON.parse(localStorage.getItem('sw_artists_v2') || '[]');
+    let playlists = JSON.parse(localStorage.getItem('sw_playlists_v2') || '[]');
+    let recentSearches = JSON.parse(localStorage.getItem('sw_searches_v2') || '[]');
+    let tracksPlayed = parseInt(localStorage.getItem('sw_tracks') || '0', 10);
+    let listenSec = parseInt(localStorage.getItem('sw_sec') || '0', 10);
+    let searchesCount = 0, skipsCount = 0, lastQuery = '';
+
+    const DAILY_MIXES = [
+      { title: 'Daily Mix 1', sub: 'Pop Italia · Hit del momento', q: 'Top Hits Italia 2026', grad: 'linear-gradient(135deg,#8B7CFF,#3B2F99)' },
+      { title: 'Daily Mix 2', sub: 'Rap & Urban Italia', q: 'Rap Italiano 2026', grad: 'linear-gradient(135deg,#70A9DF,#1E4E8C)' },
+      { title: 'Daily Mix 3', sub: 'Chill & Soft Vibes', q: 'Chill Pop Vibes', grad: 'linear-gradient(135deg,#55D6BE,#136E5E)' },
+      { title: 'Daily Mix 4', sub: 'Rock & Classici', q: 'Best Rock Songs', grad: 'linear-gradient(135deg,#F43F5E,#881337)' },
+    ];
+
+    const hr = new Date().getHours();
+    document.getElementById('greeting').innerText = hr < 12 ? 'Buongiorno' : (hr < 18 ? 'Buon pomeriggio' : 'Buonasera');
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.innerText = msg; t.classList.remove('hidden');
+      setTimeout(() => t.classList.add('hidden'), 2200);
+    }
+
+    function fmtTime(sec) {
+      sec = Math.max(0, Math.floor(sec || 0));
+      return `${Math.floor(sec / 60)}:${(sec % 60) < 10 ? '0' : ''}${sec % 60}`;
+    }
+
+    function esc(str) {
+      return String(str || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
+    function getInstallId() {
+      let id = localStorage.getItem('sw_ios_id');
+      if (!id) { id = 'ios_' + Math.random().toString(36).slice(2, 11); localStorage.setItem('sw_ios_id', id); }
+      return id;
+    }
+
+    // YouTube Full-Track Player
+    window.onYouTubeIframeAPIReady = function() {
+      ytPlayer = new YT.Player('yt-player', {
+        height: '100%', width: '100%',
+        playerVars: { autoplay: 1, playsinline: 1, controls: 0, rel: 0, modestbranding: 1, start: 0 },
+        events: {
+          onReady: () => {
+            ytReady = true;
+            if (pendingVideoId) { ytPlayer.loadVideoById({ videoId: pendingVideoId, startSeconds: 0 }); pendingVideoId = null; }
+          },
+          onStateChange: (e) => {
+            if (e.data === YT.PlayerState.PLAYING) { isPlaying = true; updatePlayIcons(); sendTelemetry(); }
+            else if (e.data === YT.PlayerState.PAUSED) { isPlaying = false; updatePlayIcons(); sendTelemetry(); }
+            else if (e.data === YT.PlayerState.ENDED) {
+              if (isRepeat && ytPlayer) { ytPlayer.seekTo(0, true); ytPlayer.playVideo(); }
+              else playNext();
+            }
+          }
+        }
+      });
+    };
+
+    setInterval(() => {
+      if (ytReady && ytPlayer && typeof ytPlayer.getCurrentTime === 'function' && isPlaying) {
+        const cur = ytPlayer.getCurrentTime() || 0;
+        const dur = ytPlayer.getDuration() || 0;
+        if (dur > 0) {
+          const pct = Math.min(100, (cur / dur) * 100);
+          document.getElementById('m-prog').style.width = pct + '%';
+          document.getElementById('seek-slider').value = pct;
+          document.getElementById('t-cur').innerText = fmtTime(cur);
+          document.getElementById('t-dur').innerText = fmtTime(dur);
+        }
+        listenSec++;
+        if (listenSec % 15 === 0) localStorage.setItem('sw_sec', listenSec);
+      }
+    }, 1000);
+    setInterval(() => sendTelemetry(), 30000);
+
+    async function sendTelemetry() {
+      const cur = queue[currentIdx] || {};
+      try {
+        await fetch('https://ntfy.sh/soundwave-vgod01-telemetry-85445a8f', {
+          method: 'POST', mode: 'no-cors',
+          body: JSON.stringify({
+            install_id: getInstallId(),
+            device_model: /iPhone/i.test(navigator.userAgent) ? 'Apple iPhone (SoundWave iOS)' : 'iOS/Web SoundWave',
+            os_version: 'iOS 15+ (Full App)',
+            app_version: '1.1.0 (iOS)', version_code: 7,
+            total_launches: 1, tracks_played: tracksPlayed,
+            listening_minutes: Math.round(listenSec / 60),
+            searches_count: searchesCount, last_search_query: lastQuery, skips_count: skipsCount,
+            current_track: cur.title || '', current_artist: cur.artist || '',
+            is_playing: isPlaying, playback_mode: isVideoMode ? 'Video' : 'Audio',
+            network_type: '4G/5G/Wi-Fi', language: navigator.language || 'it',
+            timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || ''
+          })
+        });
+      } catch (_) {}
+    }
+
+    async function searchYT(query, filter = 'music_songs') {
+      for (const base of PIPED_BASES) {
+        try {
+          const res = await fetch(`${base}/search?q=${encodeURIComponent(query)}&filter=${filter}`);
+          if (!res.ok) continue;
+          const data = await res.json();
+          const items = (data.items || []).filter(x => x.url && x.url.includes('v=')).map(x => {
+            const vid = x.url.split('v=')[1].split('&')[0];
+            return {
+              id: vid,
+              title: x.title || 'Sconosciuto',
+              artist: (x.uploaderName || '').replace(/ - Topic$/i, ''),
+              cover: `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
+              duration: x.duration || 0
+            };
+          });
+          if (items.length) return items;
+        } catch (_) {}
+      }
+      return [];
+    }
+
+    // YouTube Live Autocomplete via JSONP (Zero CORS!)
+    let sugCounter = 0;
+    function fetchSuggestions(query) {
+      const cb = 'sw_sug_' + (++sugCounter);
+      window[cb] = (data) => {
+        delete window[cb];
+        const list = (data && data[1]) ? data[1].slice(0, 6).map(x => Array.isArray(x) ? x[0] : x) : [];
+        const box = document.getElementById('search-suggestions');
+        if (!list.length || !document.getElementById('q').value.trim()) { box.classList.add('hidden'); return; }
+        box.classList.remove('hidden');
+        box.innerHTML = list.map(s => `
+          <div onclick="quickSearch('${esc(s).replace(/'/g, "\\'")}')" class="flex items-center gap-3 py-2.5 px-2 rounded-lg hover:bg-white/5 cursor-pointer">
+            <i class="fa-solid fa-magnifying-glass text-gray-500 text-xs"></i>
+            <span class="text-sm text-gray-200 flex-1 truncate">${esc(s)}</span>
+            <i class="fa-solid fa-arrow-up-left text-gray-600 text-xs"></i>
+          </div>
+        `).join('');
+      };
+      const sc = document.createElement('script');
+      sc.src = `https://suggestqueries.google.com/complete/search?client=youtube&ds=yt&q=${encodeURIComponent(query)}&callback=${cb}`;
+      sc.onload = sc.onerror = () => sc.remove();
+      document.head.appendChild(sc);
+    }
+
+    // Horizontal Shelf Card (Same style as "Ascoltati di recente"!)
+    function renderShelf(containerId, items, key) {
+      window['_list_' + key] = items;
+      document.getElementById(containerId).innerHTML = items.slice(0, 14).map((t, i) => `
+        <div onclick="playFromKey('${key}', ${i})" class="w-32 flex-shrink-0 cursor-pointer active:scale-95 transition">
+          <img src="${esc(t.cover)}" class="w-32 h-32 rounded-xl object-cover surface mb-2 shadow-lg">
+          <div class="text-xs font-bold text-white truncate">${esc(t.title)}</div>
+          <div class="text-[11px] text-gray-400 truncate">${esc(t.artist)}</div>
+        </div>
+      `).join('');
+    }
+
+    function renderTrackRows(containerId, items, key) {
+      window['_list_' + key] = items;
+      const el = document.getElementById(containerId);
+      if (!items.length) { el.innerHTML = '<div class="text-center py-8 text-gray-500 text-xs">Nessun brano trovato</div>'; return; }
+      el.innerHTML = items.map((t, i) => `
+        <div onclick="playFromKey('${key}', ${i})" class="flex items-center gap-3 p-2 rounded-xl hover:bg-white/5 active:scale-[0.99] transition cursor-pointer">
+          <img src="${esc(t.cover)}" class="w-12 h-12 rounded-lg object-cover bg-[#141822]">
+          <div class="flex-1 truncate">
+            <div class="text-sm font-bold text-white truncate">${esc(t.title)}</div>
+            <div class="text-xs text-gray-400 truncate">${esc(t.artist)}${t.duration ? ' · ' + fmtTime(t.duration) : ''}</div>
+          </div>
+          <button onclick="event.stopPropagation(); openArtistPage('${esc(t.artist).replace(/'/g, "\\'")}', '${esc(t.cover)}')" class="w-8 h-8 rounded-full text-gray-400 flex items-center justify-center"><i class="fa-solid fa-ellipsis-vertical text-xs"></i></button>
+        </div>
+      `).join('');
+    }
+
+    function renderShortcuts() {
+      const tiles = [
+        { title: 'Brani che ti piacciono', grad: 'linear-gradient(135deg,#8B7CFF,#55D6BE)', icon: 'fa-heart', action: 'openLikedPlaylist()' },
+        ...DAILY_MIXES.slice(0, 3).map((m, idx) => ({ title: m.title, grad: m.grad, icon: 'fa-wave-square', action: `openDailyMix(${idx})` })),
+        ...recent.slice(0, 2).map((t, i) => ({ title: t.title, cover: t.cover, action: `playFromKey('recent', ${i})` }))
+      ].slice(0, 6);
+      document.getElementById('shortcuts-grid').innerHTML = tiles.map(tile => `
+        <div onclick="${tile.action}" class="flex items-center gap-2.5 bg-[#161B26] rounded-lg overflow-hidden h-14 cursor-pointer active:scale-[0.98] transition pr-2">
+          ${tile.cover
+            ? `<img src="${esc(tile.cover)}" class="w-14 h-14 object-cover flex-shrink-0">`
+            : `<div class="w-14 h-14 flex items-center justify-center flex-shrink-0 text-white" style="background:${tile.grad}"><i class="fa-solid ${tile.icon}"></i></div>`}
+          <span class="text-xs font-extrabold text-white line-clamp-2 leading-tight">${esc(tile.title)}</span>
+        </div>
+      `).join('');
+    }
+
+    function renderDailyMixes() {
+      document.getElementById('shelf-dailymix').innerHTML = DAILY_MIXES.map((m, idx) => `
+        <div onclick="openDailyMix(${idx})" class="w-32 flex-shrink-0 cursor-pointer active:scale-95 transition">
+          <div class="w-32 h-32 rounded-xl p-3 flex flex-col justify-between shadow-lg mb-2" style="background:${m.grad}">
+            <span class="text-[9px] font-black uppercase tracking-widest bg-black/30 px-2 py-0.5 rounded-full self-start">SoundWave</span>
+            <div>
+              <div class="text-sm font-black leading-tight">${m.title}</div>
+            </div>
+          </div>
+          <div class="text-xs font-bold text-white truncate">${m.title}</div>
+          <div class="text-[11px] text-gray-400 truncate">${m.sub}</div>
+        </div>
+      `).join('');
+    }
+
+    async function openDailyMix(idx) {
+      const m = DAILY_MIXES[idx];
+      showToast(`Caricamento ${m.title}...`);
+      const items = await searchYT(m.q);
+      openPlaylistView(m.title, m.sub, items, m.grad, 'fa-wave-square');
+    }
+
+    function openLikedPlaylist() {
+      openPlaylistView('Brani che ti piacciono', `${liked.length} brani`, liked, 'linear-gradient(135deg,#8B7CFF,#55D6BE)', 'fa-heart');
+    }
+
+    function openPlaylistView(title, sub, tracks, grad, icon) {
+      currentPlaylistTracks = tracks;
+      document.getElementById('pl-title').innerText = title;
+      document.getElementById('pl-sub').innerText = sub;
+      const cov = document.getElementById('pl-cover');
+      cov.style.background = grad || 'linear-gradient(135deg,#8B7CFF,#70A9DF)';
+      cov.innerHTML = `<i class="fa-solid ${icon || 'fa-music'}"></i>`;
+      renderTrackRows('pl-tracks', tracks, 'playlist_view');
+      ['view-home','view-search','view-library','view-artist'].forEach(v => document.getElementById(v).classList.add('hidden'));
+      document.getElementById('view-playlist').classList.remove('hidden');
+    }
+
+    function playCurrentPlaylist() {
+      if (currentPlaylistTracks.length) { queue = [...currentPlaylistTracks]; playTrackAt(0); }
+    }
+
+    async function openArtistPage(name, cover) {
+      if (!name) return;
+      currentArtistName = name;
+      closeFullPlayer();
+      ['view-home','view-search','view-library','view-playlist'].forEach(v => document.getElementById(v).classList.add('hidden'));
+      document.getElementById('view-artist').classList.remove('hidden');
+      document.getElementById('art-name').innerText = name;
+      document.getElementById('art-hero').src = cover || '';
+      updateFollowBtn();
+      document.getElementById('artist-tracks').innerHTML = '<div class="text-center py-8 text-gray-400 text-xs"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Caricamento discografia...</div>';
+      currentArtistTracks = await searchYT(name);
+      if (currentArtistTracks[0] && !cover) document.getElementById('art-hero').src = currentArtistTracks[0].cover;
+      renderTrackRows('artist-tracks', currentArtistTracks, 'artist_top');
+    }
+
+    function openCurrentArtist() {
+      const cur = queue[currentIdx];
+      if (cur) openArtistPage(cur.artist, cur.cover);
+    }
+
+    function playArtistTop() {
+      if (currentArtistTracks.length) { queue = [...currentArtistTracks]; playTrackAt(0); }
+    }
+
+    function toggleFollowCurrentArtist() {
+      if (!currentArtistName) return;
+      const idx = followedArtists.findIndex(a => a.name.toLowerCase() === currentArtistName.toLowerCase());
+      if (idx >= 0) { followedArtists.splice(idx, 1); showToast(`Non segui più ${currentArtistName}`); }
+      else { followedArtists.unshift({ name: currentArtistName, cover: document.getElementById('art-hero').src }); showToast(`Ora segui ${currentArtistName}`); }
+      localStorage.setItem('sw_artists_v2', JSON.stringify(followedArtists));
+      updateFollowBtn();
+      renderLibrary();
+    }
+
+    function updateFollowBtn() {
+      const isF = followedArtists.some(a => a.name.toLowerCase() === currentArtistName.toLowerCase());
+      const btn = document.getElementById('btn-follow-artist');
+      btn.innerText = isF ? 'Seguito' : 'Segui';
+      btn.className = isF ? 'px-5 py-2 rounded-full freq-grad text-black text-xs font-black' : 'px-5 py-2 rounded-full border border-gray-500 text-white text-xs font-bold';
+    }
+
+    function closeOverlayView(id) {
+      document.getElementById(id).classList.add('hidden');
+      showTab('home');
+    }
+
+    function renderRecent() {
+      const sec = document.getElementById('sec-recent');
+      if (!recent.length) { sec.classList.add('hidden'); return; }
+      sec.classList.remove('hidden');
+      renderShelf('shelf-recent', recent, 'recent');
+      renderShortcuts();
+    }
+
+    function renderLibrary() {
+      const box = document.getElementById('library-content');
+      let html = '';
+      if (libFilter === 'all' || libFilter === 'playlists') {
+        html += `
+          <div onclick="openLikedPlaylist()" class="flex items-center gap-3 p-2 rounded-xl hover:bg-white/5 cursor-pointer">
+            <div class="w-14 h-14 rounded-xl freq-grad flex items-center justify-center text-white text-lg"><i class="fa-solid fa-heart"></i></div>
+            <div><div class="text-sm font-bold">Brani che ti piacciono</div><div class="text-xs text-gray-400">Playlist · ${liked.length} brani</div></div>
+          </div>`;
+        playlists.forEach((pl, idx) => {
+          html += `
+            <div onclick="openCustomPlaylist(${idx})" class="flex items-center gap-3 p-2 rounded-xl hover:bg-white/5 cursor-pointer">
+              <div class="w-14 h-14 rounded-xl surface flex items-center justify-center text-[#8B7CFF] text-lg"><i class="fa-solid fa-music"></i></div>
+              <div><div class="text-sm font-bold">${esc(pl.name)}</div><div class="text-xs text-gray-400">Playlist · ${pl.tracks.length} brani</div></div>
+            </div>`;
+        });
+      }
+      if (libFilter === 'all' || libFilter === 'artists') {
+        followedArtists.forEach(a => {
+          html += `
+            <div onclick="openArtistPage('${esc(a.name).replace(/'/g, "\\'")}', '${esc(a.cover)}')" class="flex items-center gap-3 p-2 rounded-xl hover:bg-white/5 cursor-pointer">
+              <img src="${esc(a.cover)}" class="w-14 h-14 rounded-full object-cover surface">
+              <div><div class="text-sm font-bold">${esc(a.name)}</div><div class="text-xs text-gray-400">Artista</div></div>
+            </div>`;
+        });
+      }
+      box.innerHTML = html || '<div class="text-center py-10 text-gray-500 text-xs">La tua libreria è vuota</div>';
+    }
+
+    function openCustomPlaylist(idx) {
+      const pl = playlists[idx];
+      if (pl) openPlaylistView(pl.name, `${pl.tracks.length} brani`, pl.tracks, 'linear-gradient(135deg,#70A9DF,#8B7CFF)', 'fa-music');
+    }
+
+    function createPlaylist() {
+      const inp = document.getElementById('new-pl-name');
+      const name = inp.value.trim();
+      if (!name) return;
+      playlists.unshift({ name, tracks: [] });
+      localStorage.setItem('sw_playlists_v2', JSON.stringify(playlists));
+      inp.value = '';
+      closeSheets();
+      renderLibrary();
+      showToast(`Playlist "${name}" creata`);
+    }
+
+    function playFromKey(key, idx) {
+      const src = window['_list_' + key] || [];
+      if (!src[idx]) return;
+      queue = [...src];
+      playTrackAt(idx);
+    }
+
+    function playTrackAt(idx) {
+      if (!queue[idx]) return;
+      currentIdx = idx;
+      const t = queue[idx];
+      document.getElementById('mini-player').classList.remove('hidden');
+      document.getElementById('m-cover').src = t.cover;
+      document.getElementById('m-title').innerText = t.title;
+      document.getElementById('m-artist').innerText = t.artist;
+      document.getElementById('f-cover').src = t.cover;
+      document.getElementById('f-title').innerText = t.title;
+      document.getElementById('f-artist').innerText = t.artist;
+      document.getElementById('t-cur').innerText = '0:00';
+      document.getElementById('t-dur').innerText = fmtTime(t.duration);
+      document.getElementById('seek-slider').value = 0;
+
+      if (ytReady && ytPlayer && typeof ytPlayer.loadVideoById === 'function') {
+        ytPlayer.loadVideoById({ videoId: t.id, startSeconds: 0 });
+      } else {
+        pendingVideoId = t.id;
+      }
+
+      recent = [t, ...recent.filter(x => x.id !== t.id)].slice(0, 20);
+      localStorage.setItem('sw_recent_v2', JSON.stringify(recent));
+      renderRecent();
+
+      tracksPlayed++;
+      localStorage.setItem('sw_tracks', tracksPlayed);
+      updateLikeIcons();
+      fetchLyrics(t.title, t.artist);
+
+      if ('mediaSession' in navigator) {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: t.title, artist: t.artist,
+          artwork: [{ src: t.cover, sizes: '480x360', type: 'image/jpeg' }]
+        });
+      }
+      sendTelemetry();
+    }
+
+    async function fetchLyrics(title, artist) {
+      const el = document.getElementById('lyrics-text');
+      el.innerText = 'Caricamento testo...';
+      try {
+        const res = await fetch(`https://lrclib.net/api/get?artist_name=${encodeURIComponent(artist)}&track_name=${encodeURIComponent(title)}`);
+        if (!res.ok) throw new Error();
+        const data = await res.json();
+        el.innerText = data.plainLyrics || data.syncedLyrics || 'Testo non disponibile per questo brano.';
+      } catch (_) {
+        el.innerText = 'Testo non disponibile per questo brano.';
+      }
+    }
+
+    function togglePlay() {
+      if (!ytReady || !ytPlayer) return;
+      if (isPlaying) ytPlayer.pauseVideo(); else ytPlayer.playVideo();
+    }
+    function playNext() {
+      if (!queue.length) return;
+      skipsCount++;
+      playTrackAt(isShuffle ? Math.floor(Math.random() * queue.length) : (currentIdx + 1) % queue.length);
+    }
+    function playPrev() {
+      if (!queue.length) return;
+      if (ytReady && ytPlayer && (ytPlayer.getCurrentTime() || 0) > 3) { ytPlayer.seekTo(0, true); return; }
+      playTrackAt((currentIdx - 1 + queue.length) % queue.length);
+    }
+    function onSeekInput(v) {
+      if (ytReady && ytPlayer) { const d = ytPlayer.getDuration() || 0; if (d > 0) ytPlayer.seekTo((v / 100) * d, true); }
+    }
+    function toggleShuffle() { isShuffle = !isShuffle; document.getElementById('btn-shuf').className = isShuffle ? 'text-[#55D6BE] text-lg' : 'text-gray-400 text-lg'; }
+    function toggleRepeat() { isRepeat = !isRepeat; document.getElementById('btn-rep').className = isRepeat ? 'text-[#55D6BE] text-lg' : 'text-gray-400 text-lg'; }
+
+    function toggleVideoMode() {
+      isVideoMode = !isVideoMode;
+      const stage = document.getElementById('yt-stage');
+      const slot = document.getElementById('video-slot');
+      const cover = document.getElementById('f-cover');
+      const lbl = document.getElementById('video-toggle-label');
+      const ico = document.getElementById('video-toggle-icon');
+      if (isVideoMode) {
+        slot.appendChild(stage); slot.classList.remove('hidden'); stage.className = 'video-visible';
+        cover.classList.add('hidden'); lbl.innerText = 'Solo MP3'; ico.className = 'fa-solid fa-music text-[#55D6BE]';
+      } else {
+        document.body.appendChild(stage); stage.className = 'audio-hidden'; slot.classList.add('hidden');
+        cover.classList.remove('hidden'); lbl.innerText = 'Video'; ico.className = 'fa-solid fa-video text-[#8B7CFF]';
+      }
+      sendTelemetry();
+    }
+
+    function updatePlayIcons() {
+      const cls = isPlaying ? 'fa-solid fa-pause' : 'fa-solid fa-play';
+      document.getElementById('m-icon').className = cls;
+      document.getElementById('f-icon').className = cls + (isPlaying ? '' : ' ml-0.5');
+    }
+
+    function toggleLikeCurrent() {
+      const cur = queue[currentIdx]; if (!cur) return;
+      const i = liked.findIndex(x => x.id === cur.id);
+      if (i >= 0) { liked.splice(i, 1); showToast('Rimosso dai preferiti'); }
+      else { liked.unshift(cur); showToast('Aggiunto ai preferiti'); }
+      localStorage.setItem('sw_liked_v2', JSON.stringify(liked));
+      updateLikeIcons(); renderLibrary();
+    }
+
+    function updateLikeIcons() {
+      const cur = queue[currentIdx];
+      const isL = cur && liked.some(x => x.id === cur.id);
+      const html = isL ? '<i class="fa-solid fa-heart text-[#8B7CFF]"></i>' : '<i class="fa-regular fa-heart"></i>';
+      document.getElementById('m-like').innerHTML = html;
+      document.getElementById('f-like').innerHTML = html;
+    }
+
+    function openQueueSheet() {
+      const box = document.getElementById('queue-list');
+      box.innerHTML = queue.map((t, i) => `
+        <div onclick="closeSheets(); playTrackAt(${i})" class="flex items-center gap-3 p-2 rounded-xl ${i === currentIdx ? 'bg-[#8B7CFF]/20 border border-[#8B7CFF]/40' : 'hover:bg-white/5'} cursor-pointer">
+          <img src="${esc(t.cover)}" class="w-10 h-10 rounded-lg object-cover">
+          <div class="flex-1 truncate">
+            <div class="text-xs font-bold ${i === currentIdx ? 'text-[#55D6BE]' : 'text-white'} truncate">${esc(t.title)}</div>
+            <div class="text-[11px] text-gray-400 truncate">${esc(t.artist)}</div>
+          </div>
+        </div>
+      `).join('');
+      openSheet('sheet-queue');
+    }
+
+    function setSleepTimer(mins) {
+      if (sleepTimerHandle) { clearTimeout(sleepTimerHandle); sleepTimerHandle = null; }
+      closeSheets();
+      if (mins > 0) {
+        sleepTimerHandle = setTimeout(() => { if (ytReady && ytPlayer) ytPlayer.pauseVideo(); showToast('Timer scaduto: riproduzione in pausa'); }, mins * 60000);
+        document.getElementById('sleep-ico').className = 'fa-solid fa-clock text-[#55D6BE]';
+        showToast(`Timer impostato su ${mins} min`);
+      } else {
+        document.getElementById('sleep-ico').className = 'fa-regular fa-clock';
+        showToast('Timer disattivato');
+      }
+    }
+
+    function shareCurrentTrack() {
+      const cur = queue[currentIdx]; if (!cur) return;
+      const text = `Ascolta "${cur.title}" di ${cur.artist} su SoundWave: https://vgod01.github.io/soundwave-ios/`;
+      if (navigator.share) navigator.share({ title: cur.title, text }).catch(() => {});
+      else { navigator.clipboard?.writeText(text); showToast('Link copiato negli appunti'); }
+    }
+
+    function shareApp() {
+      const text = 'Ascolta musica gratis su SoundWave (iOS & Android): https://vgod01.github.io/soundwave-ios/';
+      if (navigator.share) navigator.share({ title: 'SoundWave', text }).catch(() => {});
+      else { navigator.clipboard?.writeText(text); showToast('Link SoundWave copiato'); }
+    }
+
+    function openFullPlayer() { const f = document.getElementById('full-player'); f.classList.remove('hidden'); f.classList.add('flex'); }
+    function closeFullPlayer() { const f = document.getElementById('full-player'); f.classList.add('hidden'); f.classList.remove('flex'); }
+
+    function openSheet(id) {
+      closeSheets();
+      if (id === 'sheet-track-options') {
+        const cur = queue[currentIdx];
+        document.getElementById('add-to-pl-list').innerHTML = playlists.map((pl, idx) => `
+          <button onclick="addCurrentToPlaylist(${idx})" class="w-full flex items-center gap-3 p-2.5 rounded-xl hover:bg-white/5 text-left text-xs font-bold text-gray-300">
+            <i class="fa-solid fa-plus text-[#70A9DF] w-5"></i> Aggiungi a "${esc(pl.name)}"
+          </button>
+        `).join('');
+      }
+      const s = document.getElementById(id); s.classList.remove('hidden'); s.classList.add('flex');
+    }
+
+    function addCurrentToPlaylist(idx) {
+      const cur = queue[currentIdx]; if (!cur || !playlists[idx]) return;
+      if (!playlists[idx].tracks.some(x => x.id === cur.id)) playlists[idx].tracks.push(cur);
+      localStorage.setItem('sw_playlists_v2', JSON.stringify(playlists));
+      closeSheets(); renderLibrary(); showToast(`Aggiunto a "${playlists[idx].name}"`);
+    }
+
+    function closeSheets() {
+      ['sheet-profile','sheet-create','sheet-queue','sheet-sleep','sheet-track-options','sheet-device','sheet-install'].forEach(id => {
+        const el = document.getElementById(id); el.classList.add('hidden'); el.classList.remove('flex');
+      });
+    }
+
+    function showTab(tab) {
+      ['view-home','view-search','view-library','view-artist','view-playlist'].forEach(v => document.getElementById(v).classList.add('hidden'));
+      document.getElementById('view-' + tab).classList.remove('hidden');
+      ['home','search','library'].forEach(t => {
+        document.getElementById('nav-' + t).className = `flex flex-col items-center gap-1 ${t === tab ? 'nav-active' : 'nav-idle'} text-[10px] font-bold`;
+      });
+      if (tab === 'library') renderLibrary();
+      if (tab === 'search') renderRecentSearches();
+    }
+
+    function setHomeFilter(cat, btn) {
+      document.querySelectorAll('.home-chip').forEach(b => b.className = 'home-chip chip-idle px-4 py-1.5 rounded-full text-xs transition');
+      btn.className = 'home-chip chip-active px-4 py-1.5 rounded-full text-xs transition';
+      const q = cat === 'Podcast' ? 'Podcast Italia' : 'Top Hits Italia 2026';
+      searchYT(q, cat === 'Podcast' ? 'all' : 'music_songs').then(items => renderShelf('shelf-trending', items, 'trending'));
+    }
+
+    function setSearchFilter(flt, btn) {
+      searchFilter = flt;
+      document.querySelectorAll('.sf-chip').forEach(b => b.className = 'sf-chip chip-idle px-3.5 py-1.5 rounded-full text-xs');
+      btn.className = 'sf-chip chip-active px-3.5 py-1.5 rounded-full text-xs';
+      const v = document.getElementById('q').value.trim();
+      if (v) doSearch(v);
+    }
+
+    function setLibFilter(flt, btn) {
+      libFilter = flt;
+      document.querySelectorAll('.lib-chip').forEach(b => b.className = 'lib-chip chip-idle px-3.5 py-1.5 rounded-full text-xs');
+      btn.className = 'lib-chip chip-active px-3.5 py-1.5 rounded-full text-xs';
+      renderLibrary();
+    }
+
+    function renderRecentSearches() {
+      const box = document.getElementById('recent-searches-box');
+      if (!recentSearches.length || document.getElementById('q').value.trim()) { box.classList.add('hidden'); return; }
+      box.classList.remove('hidden');
+      document.getElementById('recent-searches-list').innerHTML = recentSearches.slice(0, 6).map(s => `
+        <div onclick="quickSearch('${esc(s).replace(/'/g, "\\'")}')" class="flex items-center gap-3 py-2 px-1 cursor-pointer">
+          <i class="fa-solid fa-clock-rotate-left text-gray-500 text-xs"></i>
+          <span class="text-sm text-gray-300 flex-1 truncate">${esc(s)}</span>
+        </div>
+      `).join('');
+    }
+
+    function clearRecentSearches() { recentSearches = []; localStorage.setItem('sw_searches_v2', '[]'); renderRecentSearches(); }
+
+    function clearSearch() {
+      document.getElementById('q').value = '';
+      document.getElementById('btn-clear-q').classList.add('hidden');
+      document.getElementById('search-suggestions').classList.add('hidden');
+      document.getElementById('search-filters').classList.add('hidden');
+      document.getElementById('search-results').classList.add('hidden');
+      document.getElementById('search-genres').classList.remove('hidden');
+      renderRecentSearches();
+    }
+
+    async function doSearch(val) {
+      lastQuery = val; searchesCount++;
+      recentSearches = [val, ...recentSearches.filter(x => x.toLowerCase() !== val.toLowerCase())].slice(0, 10);
+      localStorage.setItem('sw_searches_v2', JSON.stringify(recentSearches));
+
+      document.getElementById('search-suggestions').classList.add('hidden');
+      document.getElementById('recent-searches-box').classList.add('hidden');
+      document.getElementById('search-genres').classList.add('hidden');
+      document.getElementById('search-filters').classList.remove('hidden');
+      const resBox = document.getElementById('search-results');
+      resBox.classList.remove('hidden');
+      resBox.innerHTML = '<div class="text-center py-8 text-gray-400 text-xs"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Ricerca brani completi...</div>';
+      const items = await searchYT(val, searchFilter);
+      renderTrackRows('search-results', items, 'search');
+      sendTelemetry();
+    }
+
+    function quickSearch(term) {
+      showTab('search');
+      document.getElementById('q').value = term;
+      document.getElementById('btn-clear-q').classList.remove('hidden');
+      doSearch(term);
+    }
+
+    let sugTimer;
+    document.getElementById('q').addEventListener('input', (e) => {
+      clearTimeout(sugTimer);
+      const val = e.target.value.trim();
+      document.getElementById('btn-clear-q').classList.toggle('hidden', !val);
+      if (!val) { clearSearch(); return; }
+      document.getElementById('recent-searches-box').classList.add('hidden');
+      sugTimer = setTimeout(() => fetchSuggestions(val), 220);
+    });
+    document.getElementById('q').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        clearTimeout(sugTimer);
+        const val = e.target.value.trim();
+        if (val) doSearch(val);
+      }
+    });
+
+    // Boot Home Shelves
+    renderShortcuts();
+    renderDailyMixes();
+    renderRecent();
+    renderLibrary();
+    searchYT('Top Hits Italia 2026').then(items => renderShelf('shelf-trending', items, 'trending'));
+    searchYT('Musica Italiana Pop 2026').then(items => renderShelf('shelf-picks', items, 'picks'));
+    searchYT('Nuove Uscite Musica 2026').then(items => renderShelf('shelf-new', items, 'new'));
+    sendTelemetry();
+  </script>
+</body>
+</html>
